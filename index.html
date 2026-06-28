@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#EFEADC">
+<title>Marginalia — reading notes by voice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#EFEADC;--paper-2:#E7E0CE;--ink:#1C2433;--indigo:#34476B;--indigo-soft:#5A6B8C;
+    --madder:#A8432E;--madder-soft:#C56A52;--muted:#8A8475;--line:#D6CDB8;--line-strong:#C3B89E;
+    --chip:#E2DAC6;--display:'Newsreader',Georgia,serif;--ui:'Hanken Grotesk',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{background:var(--paper);color:var(--ink);font-family:var(--ui);font-size:16px;line-height:1.5;overscroll-behavior-y:none;-webkit-font-smoothing:antialiased;}
+  .app{max-width:480px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;position:relative;}
+
+  .topbar{padding:18px 20px 12px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--paper);z-index:20;}
+  .where{flex:1;min-width:0;cursor:pointer;}
+  .where .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:3px;}
+  .where .booktitle{font-family:var(--display);font-size:20px;font-weight:500;line-height:1.2;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .where .chap{font-size:13px;color:var(--indigo);margin-top:2px;font-weight:500;}
+  .where .chap.empty{color:var(--muted);font-style:italic;font-weight:400;}
+  .topbar .libbtn{flex-shrink:0;font-family:var(--ui);font-size:12px;font-weight:600;letter-spacing:.04em;color:var(--indigo);background:none;border:none;padding:6px 2px;cursor:pointer;}
+  .topbar .libbtn:active{opacity:.6;}
+
+  .scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 0 190px;}
+  .daygroup{padding:14px 20px 2px;}
+  .daylabel{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-bottom:6px;}
+  .note{position:relative;padding:14px 4px 14px 22px;border-bottom:1px solid var(--line);margin:0 20px;}
+  .note:before{content:"";position:absolute;left:6px;top:16px;bottom:14px;width:2px;background:var(--line-strong);border-radius:2px;}
+  .note.has-quote:before{background:var(--madder);}
+  .note .ntime{font-size:11px;color:var(--muted);letter-spacing:.04em;margin-bottom:5px;font-weight:600;display:flex;align-items:center;gap:10px;}
+  .note .nquote{font-family:var(--display);font-style:italic;font-size:15px;line-height:1.4;color:var(--indigo);margin:0 0 6px;}
+  .note .nbody{font-family:var(--display);font-size:16.5px;line-height:1.55;color:var(--ink);}
+  .note .nchips{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;}
+  .nchip{font-size:11.5px;font-weight:600;letter-spacing:.02em;background:var(--chip);color:var(--indigo);padding:3px 9px;border-radius:2px;}
+  .note .nmeta{font-size:11.5px;color:var(--muted);margin-top:8px;font-weight:500;}
+  .note .ndel{position:absolute;right:0;top:14px;border:none;background:none;color:var(--muted);font-size:12px;cursor:pointer;padding:4px 6px;opacity:.55;}
+  .note .ndel:active{opacity:1;color:var(--madder);}
+  .nplay{border:1px solid var(--line-strong);background:var(--paper-2);color:var(--indigo);font-family:var(--ui);font-size:11px;font-weight:700;letter-spacing:.03em;border-radius:20px;padding:2px 10px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;}
+  .nplay:active{background:var(--chip);}
+  .nplay.playing{background:var(--madder);color:var(--paper);border-color:var(--madder);}
+
+  .empty,.loading,.errbox{text-align:center;padding:70px 36px;color:var(--muted);}
+  .empty .mark{font-family:var(--display);font-size:42px;color:var(--line-strong);line-height:1;margin-bottom:14px;}
+  .empty h2,.errbox h2{font-family:var(--display);font-weight:500;font-size:21px;color:var(--ink);margin:0 0 8px;}
+  .empty p,.errbox p{font-size:14.5px;line-height:1.5;margin:0 auto;max-width:280px;}
+  .loading{font-size:14px;}
+  .spin{width:26px;height:26px;border:2px solid var(--line-strong);border-top-color:var(--indigo);border-radius:50%;margin:0 auto 16px;animation:rot .8s linear infinite;}
+  @keyframes rot{to{transform:rotate(360deg);}}
+  .errbox .retry{margin-top:14px;font-family:var(--ui);font-weight:600;font-size:13px;color:var(--paper);background:var(--ink);border:none;border-radius:6px;padding:9px 18px;cursor:pointer;}
+
+  .dock{position:fixed;left:0;right:0;bottom:0;z-index:30;max-width:480px;margin:0 auto;padding:14px 20px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--paper) 62%,rgba(239,234,220,0));display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none;}
+  .livewrap{pointer-events:auto;width:100%;background:var(--paper-2);border:1px solid var(--line-strong);border-radius:6px;padding:12px 14px;max-height:160px;overflow-y:auto;display:none;}
+  .livewrap.on{display:block;}
+  .livewrap .lt{font-family:var(--display);font-size:16px;line-height:1.5;color:var(--ink);}
+  .livewrap .interim{color:var(--muted);}
+  .livewrap .lt.placeholder{color:var(--muted);font-style:italic;}
+  .recrow{pointer-events:auto;display:flex;align-items:center;gap:18px;}
+  .recbtn{width:74px;height:74px;border-radius:50%;border:2px solid var(--ink);background:var(--ink);position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:transform .12s ease,background .2s ease,border-color .2s ease;box-shadow:0 6px 18px rgba(28,36,51,.22);}
+  .recbtn:active{transform:scale(.94);}
+  .recbtn .dot{width:26px;height:26px;border-radius:50%;background:var(--paper);transition:all .2s ease;}
+  .recbtn.recording{background:var(--madder);border-color:var(--madder);animation:pulse 1.5s ease-in-out infinite;}
+  .recbtn.recording .dot{width:22px;height:22px;border-radius:4px;background:var(--paper);}
+  @keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(168,67,46,.34);}50%{box-shadow:0 0 0 14px rgba(168,67,46,0);}}
+  .rechint{font-size:12.5px;color:var(--muted);font-weight:500;letter-spacing:.03em;}
+  .timer{font-variant-numeric:tabular-nums;font-weight:600;color:var(--madder);font-size:14px;}
+
+  .scrim{position:fixed;inset:0;background:rgba(28,36,51,.34);z-index:40;display:none;opacity:0;transition:opacity .22s ease;}
+  .scrim.on{display:block;opacity:1;}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:50;max-width:480px;margin:0 auto;background:var(--paper);border-radius:18px 18px 0 0;box-shadow:0 -10px 40px rgba(28,36,51,.2);transform:translateY(100%);transition:transform .28s cubic-bezier(.22,.9,.3,1);max-height:92vh;display:flex;flex-direction:column;}
+  .sheet.on{transform:translateY(0);}
+  .sheet .grab{width:38px;height:4px;border-radius:3px;background:var(--line-strong);margin:10px auto 2px;flex-shrink:0;}
+  .sheet .shead{padding:6px 22px 0;display:flex;align-items:baseline;justify-content:space-between;}
+  .sheet .shead h2{font-family:var(--display);font-weight:500;font-size:21px;margin:0;}
+  .sheet .shead .scancel{border:none;background:none;color:var(--muted);font-size:14px;font-weight:600;cursor:pointer;padding:4px;}
+  .sheet .sbody{overflow-y:auto;padding:14px 22px 4px;-webkit-overflow-scrolling:touch;}
+  .field{margin-bottom:18px;}
+  .field > label{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:7px;}
+  .lbl-sub{text-transform:none;letter-spacing:0;font-weight:500;color:var(--muted);}
+  .ta,.inp{width:100%;font-family:var(--display);font-size:16.5px;line-height:1.5;color:var(--ink);background:var(--paper-2);border:1px solid var(--line-strong);border-radius:6px;padding:12px 13px;resize:vertical;}
+  .ta{min-height:96px;}
+  .inp{font-family:var(--ui);font-size:15px;}
+  .ta:focus,.inp:focus{outline:none;border-color:var(--indigo);}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px;}
+  .audiochip{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--indigo);background:var(--paper-2);border:1px solid var(--line-strong);border-radius:6px;padding:9px 12px;margin-bottom:18px;font-weight:600;}
+  .audiochip .ad{width:8px;height:8px;border-radius:50%;background:var(--madder);}
+
+  .chips{display:flex;flex-wrap:wrap;gap:7px;align-items:center;}
+  .chipx{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;background:var(--chip);color:var(--indigo);padding:5px 6px 5px 11px;border-radius:3px;}
+  .chipx button{border:none;background:none;color:var(--indigo-soft);font-size:15px;line-height:1;cursor:pointer;padding:0 2px;}
+  .chipx button:active{color:var(--madder);}
+  .chipadd{font-size:13px;font-weight:600;color:var(--indigo);background:none;border:1px dashed var(--line-strong);border-radius:3px;padding:5px 11px;cursor:pointer;}
+  .chipadd:active{background:var(--chip);}
+  .chipsempty{font-size:13px;color:var(--muted);font-style:italic;}
+
+  .bookpick{position:relative;}
+  .results{margin-top:6px;border:1px solid var(--line);border-radius:6px;overflow:hidden;display:none;}
+  .results.on{display:block;}
+  .results .ritem{padding:10px 12px;border-bottom:1px solid var(--line);cursor:pointer;background:var(--paper);}
+  .results .ritem:last-child{border-bottom:none;}
+  .results .ritem:active{background:var(--paper-2);}
+  .results .rt{font-family:var(--display);font-size:15px;font-weight:500;line-height:1.25;}
+  .results .ra{font-size:12.5px;color:var(--muted);margin-top:1px;}
+  .results .rsearching{padding:10px 12px;font-size:13px;color:var(--muted);}
+  .chosenbook{display:flex;align-items:center;gap:10px;background:var(--paper-2);border:1px solid var(--line-strong);border-radius:6px;padding:9px 11px;}
+  .chosenbook .cb-t{font-family:var(--display);font-size:15.5px;font-weight:500;line-height:1.2;flex:1;}
+  .chosenbook .cb-a{font-size:12px;color:var(--muted);}
+  .chosenbook .cb-x{border:none;background:none;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;}
+
+  .sfoot{padding:12px 22px calc(18px + env(safe-area-inset-bottom));flex-shrink:0;border-top:1px solid var(--line);background:var(--paper);}
+  .save{width:100%;font-family:var(--ui);font-size:16px;font-weight:700;letter-spacing:.02em;background:var(--ink);color:var(--paper);border:none;border-radius:8px;padding:15px;cursor:pointer;}
+  .save:active{background:var(--indigo);}
+  .save:disabled{opacity:.45;cursor:default;}
+
+  .lib{position:fixed;inset:0;z-index:60;background:var(--paper);transform:translateX(100%);transition:transform .26s ease;display:flex;flex-direction:column;max-width:480px;margin:0 auto;}
+  .lib.on{transform:translateX(0);}
+  .lib .lhead{padding:18px 20px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;}
+  .lib .lback{border:none;background:none;font-size:15px;font-weight:600;color:var(--indigo);cursor:pointer;padding:4px;}
+  .lib .lhead h2{font-family:var(--display);font-weight:500;font-size:22px;margin:0;}
+  .lib .lbody{flex:1;overflow-y:auto;padding:8px 0 40px;}
+  .libook{padding:16px 20px;border-bottom:1px solid var(--line);cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:14px;}
+  .libook:active,.libook.current{background:var(--paper-2);}
+  .libook .lb-t{font-family:var(--display);font-size:18px;font-weight:500;line-height:1.25;}
+  .libook .lb-a{font-size:13px;color:var(--muted);margin-top:2px;}
+  .libook .lb-c{font-size:12px;color:var(--indigo);margin-top:4px;font-weight:600;letter-spacing:.04em;}
+  .libook .lb-n{flex-shrink:0;font-size:12px;color:var(--muted);font-weight:600;text-align:right;}
+  .lib .libempty{padding:60px 36px;text-align:center;color:var(--muted);}
+
+  .toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%) translateY(10px);background:var(--ink);color:var(--paper);font-size:13.5px;font-weight:600;padding:10px 18px;border-radius:30px;z-index:80;opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;white-space:nowrap;max-width:88%;text-align:center;}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="where" id="whereBox">
+      <div class="eyebrow">Reading now</div>
+      <div class="booktitle" id="whereTitle">…</div>
+      <div class="chap empty" id="whereChap"></div>
+    </div>
+    <button class="libbtn" id="openLib">Library</button>
+  </div>
+
+  <div class="scroll" id="scroll"><div id="notesArea"></div></div>
+
+  <div class="dock">
+    <div class="livewrap" id="liveWrap"><div class="lt placeholder" id="liveText">Listening…</div></div>
+    <div class="recrow">
+      <button class="recbtn" id="recBtn" aria-label="Record a note"><span class="dot"></span></button>
+    </div>
+    <div class="rechint" id="recHint">Tap to record a thought</div>
+  </div>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet">
+  <div class="grab"></div>
+  <div class="shead"><h2>New note</h2><button class="scancel" id="sCancel">Discard</button></div>
+  <div class="sbody">
+    <div id="audioChipWrap"></div>
+    <div class="field">
+      <label>What you said</label>
+      <textarea class="ta" id="fTranscript" placeholder="Your words appear here. Edit freely."></textarea>
+      <div class="hint" id="transHint"></div>
+    </div>
+    <div class="field">
+      <label>Themes <span class="lbl-sub">— what you talked about</span></label>
+      <div class="chips" id="fChips"></div>
+    </div>
+    <div class="field">
+      <label>Book</label>
+      <div class="bookpick">
+        <div id="chosenBookWrap"></div>
+        <input class="inp" id="fBookSearch" placeholder="Search title or author…" autocomplete="off">
+        <div class="results" id="bookResults"></div>
+      </div>
+    </div>
+    <div class="field">
+      <label>Chapter or section</label>
+      <input class="inp" id="fChapter" placeholder='e.g. "Ch. 5" or "after the wedding"'>
+    </div>
+    <div class="field">
+      <label>Quoted line <span class="lbl-sub">— optional</span></label>
+      <textarea class="ta" id="fQuote" style="min-height:64px" placeholder="A line that stopped you. Leave empty if none."></textarea>
+    </div>
+  </div>
+  <div class="sfoot"><button class="save" id="fSave">Save note</button></div>
+</div>
+
+<div class="lib" id="lib">
+  <div class="lhead"><button class="lback" id="libBack">‹ Back</button><h2>Library</h2></div>
+  <div class="lbody" id="libBody"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+"use strict";
+
+/* ===== Supabase ===== */
+const SUPABASE_URL = "https://ecwjntxwbeeuvbutrtxf.supabase.co";
+const SUPABASE_KEY = "sb_publishable_snSTOBlJRE2yXTTl1fXz1Q_vG6026ea";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const BUCKET = "recordings";
+const audioUrl = path => SUPABASE_URL + "/storage/v1/object/public/" + BUCKET + "/" + path;
+
+let notes = [];
+let lastBook = null, lastChapter = "";
+
+const $ = id => document.getElementById(id);
+function toast(m){ const t=$("toast"); t.textContent=m; t.classList.add("on"); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove("on"),2000); }
+function esc(s){ return (s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+/* ===== descriptive theme extraction (client-side, no key) ===== */
+const STOP=new Set(("a an the and or but so if then than that this these those is are was were be been being am i you he she it we they me him her us them my your his its our their mine yours of to in on at for with from by as into about over under again just very really quite kind do does did done doing have has had having will would shall should can could may might must not no nor only own same too also more most some such any each few other up out off down here there when where why how what which who whom whose all both because while during after before like get got go going went said say says yeah okay ok um uh kinda gonna wanna lot lots thing things chapter book read reading page part bit feel felt feels think thought really actually basically one two three first second").split(/\s+/));
+function titlecase(s){ return s.split(" ").map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(" "); }
+function extractThemes(text){
+  if(!text||!text.trim()) return [];
+  const clean=text.toLowerCase().replace(/[^a-z\s'-]/g," ");
+  const words=clean.split(/\s+/).filter(w=>w.length>2&&!STOP.has(w)&&!/^'/.test(w));
+  const freq={},bigram={};
+  for(let i=0;i<words.length;i++){ freq[words[i]]=(freq[words[i]]||0)+1; if(i<words.length-1){const bg=words[i]+" "+words[i+1];bigram[bg]=(bigram[bg]||0)+1;} }
+  const cand=[];
+  Object.keys(bigram).forEach(bg=>{ if(bigram[bg]>=2) cand.push([bg,bigram[bg]*2.2]); });
+  Object.keys(freq).forEach(w=>cand.push([w,freq[w]]));
+  cand.sort((a,b)=>b[1]-a[1]);
+  const out=[],seen=new Set();
+  for(const [term] of cand){
+    if(out.length>=5) break;
+    if(term.split(" ").some(p=>seen.has(p))) continue;
+    out.push(titlecase(term)); term.split(" ").forEach(p=>seen.add(p));
+  }
+  return out;
+}
+
+/* ===== recording: audio + (where supported) live transcript ===== */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const SR_SUPPORTED=!!SR;
+let recog=null, mediaRec=null, mediaStream=null, chunks=[];
+let recording=false, finalTranscript="", startTime=0, timerInt=null;
+let draftAudioBlob=null, draftAudioMime="";
+
+function setupRecog(){
+  recog=new SR(); recog.continuous=true; recog.interimResults=true; recog.lang=navigator.language||"en-US";
+  recog.onresult=e=>{
+    let interim="";
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const r=e.results[i];
+      if(r.isFinal) finalTranscript+=r[0].transcript+" "; else interim+=r[0].transcript;
+    }
+    renderLive(finalTranscript,interim);
+  };
+  recog.onerror=e=>{ if(e.error==="not-allowed"||e.error==="service-not-allowed") toast("Microphone blocked"); };
+}
+function renderLive(fin,interim){
+  const el=$("liveText");
+  if(!fin&&!interim){ el.className="lt placeholder"; el.textContent=SR_SUPPORTED?"Listening…":"Recording…"; return; }
+  el.className="lt"; el.innerHTML=esc(fin)+'<span class="interim">'+esc(interim)+'</span>';
+  $("liveWrap").scrollTop=$("liveWrap").scrollHeight;
+}
+async function startRec(){
+  recording=true; finalTranscript=""; chunks=[]; draftAudioBlob=null;
+  $("recBtn").classList.add("recording"); $("liveWrap").classList.add("on"); renderLive("","");
+  $("recHint").innerHTML='<span class="timer" id="timer">0:00</span> · tap to stop';
+  startTime=Date.now();
+  timerInt=setInterval(()=>{ const s=Math.floor((Date.now()-startTime)/1000); const t=$("timer"); if(t) t.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); },300);
+  try{
+    mediaStream=await navigator.mediaDevices.getUserMedia({audio:true});
+    let mime = (window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported("audio/webm"))?"audio/webm"
+             : (window.MediaRecorder&&MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported("audio/mp4"))?"audio/mp4":"";
+    mediaRec = mime ? new MediaRecorder(mediaStream,{mimeType:mime}) : new MediaRecorder(mediaStream);
+    draftAudioMime = mediaRec.mimeType || mime || "audio/webm";
+    mediaRec.ondataavailable=e=>{ if(e.data&&e.data.size) chunks.push(e.data); };
+    mediaRec.start();
+  }catch(e){ toast("Microphone blocked — type your note"); mediaStream=null; mediaRec=null; }
+  if(SR_SUPPORTED){ try{ setupRecog(); recog.start(); }catch(e){} }
+}
+function stopRec(){
+  recording=false;
+  $("recBtn").classList.remove("recording"); $("liveWrap").classList.remove("on");
+  $("recHint").textContent="Tap to record a thought"; clearInterval(timerInt);
+  if(recog){ try{recog.stop();}catch(e){} }
+  const finish=()=>{ if(mediaStream){mediaStream.getTracks().forEach(t=>t.stop());mediaStream=null;} openSheet(finalTranscript.trim()); };
+  if(mediaRec && mediaRec.state!=="inactive"){
+    mediaRec.onstop=()=>{ draftAudioBlob = chunks.length? new Blob(chunks,{type:draftAudioMime}) : null; finish(); };
+    try{ mediaRec.stop(); }catch(e){ draftAudioBlob=null; finish(); }
+  }else{ draftAudioBlob=null; finish(); }
+}
+$("recBtn").addEventListener("click",()=> recording?stopRec():startRec());
+
+/* ===== capture sheet ===== */
+let draftChips=[], draftBook=null;
+function openSheet(transcript){
+  draftBook = lastBook?{...lastBook}:null;
+  $("fTranscript").value=transcript||"";
+  $("fChapter").value=lastChapter||"";
+  $("fQuote").value="";
+  draftChips=extractThemes(transcript);
+  renderChips(); renderChosenBook();
+  $("fBookSearch").value=""; $("bookResults").className="results";
+  $("audioChipWrap").innerHTML = draftAudioBlob ? '<div class="audiochip"><span class="ad"></span>Audio captured — will be saved with this note</div>' : "";
+  $("transHint").textContent = SR_SUPPORTED ? "Auto-transcribed. Fix anything that came out wrong." : "This browser can’t auto-transcribe (Safari/iOS). Type what you said — the audio is still saved.";
+  $("scrim").classList.add("on"); $("sheet").classList.add("on");
+  validateSave();
+  if(!transcript) setTimeout(()=>$("fTranscript").focus(),300);
+}
+function closeSheet(){ $("scrim").classList.remove("on"); $("sheet").classList.remove("on"); draftAudioBlob=null; }
+$("sCancel").addEventListener("click",closeSheet);
+$("scrim").addEventListener("click",closeSheet);
+
+function renderChips(){
+  const box=$("fChips"); box.innerHTML="";
+  draftChips.forEach((c,i)=>{
+    const el=document.createElement("span"); el.className="chipx";
+    el.innerHTML=esc(c)+' <button aria-label="remove">×</button>';
+    el.querySelector("button").onclick=()=>{ draftChips.splice(i,1); renderChips(); };
+    box.appendChild(el);
+  });
+  const add=document.createElement("button"); add.className="chipadd"; add.textContent="+ theme";
+  add.onclick=()=>{ const v=prompt("Add a theme"); if(v&&v.trim()){ draftChips.push(titlecase(v.trim().toLowerCase())); renderChips(); } };
+  box.appendChild(add);
+  if(draftChips.length===0){ const e=document.createElement("span"); e.className="chipsempty"; e.textContent="None picked up — add your own."; box.insertBefore(e,add); }
+}
+$("fTranscript").addEventListener("blur",()=>{ if(draftChips.length===0){ draftChips=extractThemes($("fTranscript").value); renderChips(); } validateSave(); });
+$("fTranscript").addEventListener("input",validateSave);
+
+let searchTimer=null;
+function renderChosenBook(){
+  const wrap=$("chosenBookWrap");
+  if(!draftBook){ wrap.innerHTML=""; $("fBookSearch").style.display="block"; validateSave(); return; }
+  $("fBookSearch").style.display="none";
+  wrap.innerHTML='<div class="chosenbook"><div><div class="cb-t">'+esc(draftBook.title)+'</div>'+(draftBook.author?'<div class="cb-a">'+esc(draftBook.author)+'</div>':'')+'</div><button class="cb-x" id="cbX">change</button></div>';
+  $("cbX").onclick=()=>{ draftBook=null; renderChosenBook(); $("bookResults").className="results"; $("fBookSearch").value=""; $("fBookSearch").focus(); };
+  validateSave();
+}
+$("fBookSearch").addEventListener("input",function(){
+  const q=this.value.trim(); const res=$("bookResults"); clearTimeout(searchTimer);
+  if(q.length<2){ res.className="results"; return; }
+  res.className="results on"; res.innerHTML='<div class="rsearching">Searching…</div>';
+  searchTimer=setTimeout(()=>doBookSearch(q),350);
+});
+async function doBookSearch(q){
+  const res=$("bookResults");
+  try{
+    const r=await fetch("https://openlibrary.org/search.json?limit=6&fields=title,author_name&q="+encodeURIComponent(q));
+    const data=await r.json(); const docs=(data.docs||[]).slice(0,6);
+    res.innerHTML="";
+    docs.forEach(d=>{
+      const title=d.title, author=(d.author_name&&d.author_name[0])||"";
+      const item=document.createElement("div"); item.className="ritem";
+      item.innerHTML='<div class="rt">'+esc(title)+'</div>'+(author?'<div class="ra">'+esc(author)+'</div>':'');
+      item.onclick=()=>{ draftBook={title,author}; res.className="results"; renderChosenBook(); };
+      res.appendChild(item);
+    });
+    addManual(res,q,false);
+  }catch(e){ res.innerHTML=""; addManual(res,q,true); }
+}
+function addManual(res,q,offline){
+  const item=document.createElement("div"); item.className="ritem";
+  item.innerHTML='<div class="rt">Use “'+esc(q)+'”</div><div class="ra">'+(offline?"couldn’t reach lookup — ":"")+'add as typed</div>';
+  item.onclick=()=>{ draftBook={title:q,author:""}; res.className="results"; renderChosenBook(); };
+  res.appendChild(item);
+}
+function validateSave(){ $("fSave").disabled = !($("fTranscript").value.trim().length>0 && draftBook); }
+
+$("fSave").addEventListener("click", async ()=>{
+  const transcript=$("fTranscript").value.trim();
+  if(!transcript||!draftBook) return;
+  const btn=$("fSave"); btn.disabled=true; btn.textContent="Saving…";
+  const blob=draftAudioBlob;
+  try{
+    let audio_path=null;
+    if(blob){
+      const ext = draftAudioMime.includes("mp4")?"mp4":draftAudioMime.includes("webm")?"webm":"dat";
+      const name = Date.now()+"-"+Math.random().toString(36).slice(2,8)+"."+ext;
+      const up=await sb.storage.from(BUCKET).upload(name,blob,{contentType:draftAudioMime});
+      if(up.error) throw up.error;
+      audio_path=name;
+    }
+    const row={ transcript, chips:draftChips, book_title:draftBook.title, book_author:draftBook.author||"", chapter:$("fChapter").value.trim(), quote:$("fQuote").value.trim(), audio_path };
+    const ins=await sb.from("notes").insert(row).select().single();
+    if(ins.error) throw ins.error;
+    notes.unshift(ins.data);
+    lastBook={...draftBook}; lastChapter=row.chapter;
+    closeSheet(); renderAll(); toast("Saved");
+  }catch(err){
+    console.error(err);
+    toast(blob?"Couldn’t save — recording too large or offline":"Couldn’t save — check connection");
+  }finally{ btn.disabled=false; btn.textContent="Save note"; validateSave(); }
+});
+
+/* ===== render ===== */
+function fmtTime(ts){ return new Date(ts).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}); }
+function dayKey(ts){
+  const d=new Date(ts), now=new Date(), ymd=x=>x.getFullYear()+"-"+x.getMonth()+"-"+x.getDate();
+  if(ymd(d)===ymd(now)) return "Today";
+  const y=new Date(now); y.setDate(now.getDate()-1);
+  if(ymd(d)===ymd(y)) return "Yesterday";
+  return d.toLocaleDateString([], {weekday:"long",month:"short",day:"numeric"});
+}
+function deriveLast(){ if(notes.length){ const n=notes[0]; lastBook={title:n.book_title,author:n.book_author||""}; lastChapter=n.chapter||""; } }
+function renderWhere(){
+  if(lastBook){
+    $("whereTitle").textContent=lastBook.title;
+    const c=$("whereChap");
+    if(lastChapter){ c.textContent=lastChapter; c.className="chap"; } else { c.textContent="—"; c.className="chap empty"; }
+  }else{ $("whereTitle").textContent="No book yet"; $("whereChap").textContent="Tap record to begin"; $("whereChap").className="chap empty"; }
+}
+let curAudio=null, curPlayingId=null;
+function togglePlay(id,path,btn){
+  if(curAudio && curPlayingId===id){ curAudio.pause(); return; }
+  if(curAudio){ curAudio.pause(); }
+  curAudio=new Audio(audioUrl(path)); curPlayingId=id;
+  document.querySelectorAll(".nplay.playing").forEach(b=>{ b.classList.remove("playing"); b.innerHTML="▶ play"; });
+  btn.classList.add("playing"); btn.innerHTML="❚❚ playing";
+  curAudio.onended=curAudio.onpause=()=>{ btn.classList.remove("playing"); btn.innerHTML="▶ play"; if(curPlayingId===id) curPlayingId=null; };
+  curAudio.play().catch(()=>{ toast("Couldn’t play audio"); btn.classList.remove("playing"); btn.innerHTML="▶ play"; });
+}
+function renderAll(){
+  renderWhere();
+  const area=$("notesArea");
+  if(notes.length===0){
+    area.innerHTML='<div class="empty"><div class="mark">¶</div><h2>Nothing marked yet</h2><p>Finish a chapter, tap record, and say what you’re thinking. Your notes sync here across every device.</p></div>';
+    return;
+  }
+  let html="",curDay=null;
+  notes.forEach(n=>{
+    const dk=dayKey(n.created_at);
+    if(dk!==curDay){ if(curDay!==null) html+="</div>"; curDay=dk; html+='<div class="daygroup"><div class="daylabel">'+esc(dk)+'</div>'; }
+    html+=renderNote(n);
+  });
+  if(curDay!==null) html+="</div>";
+  area.innerHTML=html;
+  area.querySelectorAll("[data-del]").forEach(b=> b.onclick=()=>delNote(b.getAttribute("data-del")));
+  area.querySelectorAll("[data-play]").forEach(b=> b.onclick=()=>togglePlay(b.getAttribute("data-play"), b.getAttribute("data-path"), b));
+}
+function renderNote(n){
+  const meta=esc(n.book_title)+(n.chapter?" · "+esc(n.chapter):"");
+  const chips=Array.isArray(n.chips)?n.chips:[];
+  const play = n.audio_path ? '<button class="nplay" data-play="'+n.id+'" data-path="'+esc(n.audio_path)+'">▶ play</button>' : "";
+  return '<div class="note'+(n.quote?' has-quote':'')+'">'+
+    '<button class="ndel" data-del="'+n.id+'">delete</button>'+
+    '<div class="ntime">'+fmtTime(n.created_at)+(play?play:'')+'</div>'+
+    (n.quote?'<div class="nquote">“'+esc(n.quote)+'”</div>':'')+
+    '<div class="nbody">'+esc(n.transcript)+'</div>'+
+    (chips.length?'<div class="nchips">'+chips.map(c=>'<span class="nchip">'+esc(c)+'</span>').join("")+'</div>':'')+
+    '<div class="nmeta">'+meta+'</div></div>';
+}
+async function delNote(id){
+  const n=notes.find(x=>String(x.id)===String(id));
+  notes=notes.filter(x=>String(x.id)!==String(id)); renderAll();
+  try{
+    const d=await sb.from("notes").delete().eq("id",id);
+    if(d.error) throw d.error;
+    if(n&&n.audio_path) await sb.storage.from(BUCKET).remove([n.audio_path]);
+    toast("Deleted");
+  }catch(e){ console.error(e); toast("Delete didn’t sync — will retry on reload"); }
+}
+
+/* ===== library ===== */
+$("openLib").addEventListener("click",openLibrary);
+$("whereBox").addEventListener("click",openLibrary);
+$("libBack").addEventListener("click",()=>$("lib").classList.remove("on"));
+function openLibrary(){
+  const body=$("libBody"); const books={};
+  notes.forEach(n=>{
+    const k=n.book_title+"||"+(n.book_author||"");
+    if(!books[k]) books[k]={title:n.book_title,author:n.book_author||"",count:0,lastChapter:n.chapter,lastTs:n.created_at};
+    books[k].count++;
+    if(new Date(n.created_at)>new Date(books[k].lastTs)){ books[k].lastTs=n.created_at; books[k].lastChapter=n.chapter; }
+  });
+  const arr=Object.values(books).sort((a,b)=>new Date(b.lastTs)-new Date(a.lastTs));
+  if(arr.length===0){ body.innerHTML='<div class="libempty"><p>No books yet. Record your first note and the book you assign it to shows up here.</p></div>'; }
+  else{
+    body.innerHTML=arr.map(b=>{
+      const cur=lastBook&&lastBook.title===b.title;
+      return '<div class="libook'+(cur?' current':'')+'" data-title="'+esc(b.title)+'">'+
+        '<div><div class="lb-t">'+esc(b.title)+'</div>'+(b.author?'<div class="lb-a">'+esc(b.author)+'</div>':'')+
+        (b.lastChapter?'<div class="lb-c">last: '+esc(b.lastChapter)+'</div>':'')+'</div>'+
+        '<div class="lb-n">'+b.count+' note'+(b.count>1?'s':'')+'</div></div>';
+    }).join("");
+    body.querySelectorAll(".libook").forEach(el=> el.onclick=()=>{
+      const t=el.getAttribute("data-title"); const f=arr.find(x=>x.title===t);
+      if(f){ lastBook={title:f.title,author:f.author}; lastChapter=f.lastChapter||""; renderWhere(); }
+      $("lib").classList.remove("on");
+    });
+  }
+  $("lib").classList.add("on");
+}
+
+/* ===== boot ===== */
+async function boot(){
+  $("notesArea").innerHTML='<div class="loading"><div class="spin"></div>Loading your notes…</div>';
+  try{
+    const { data, error } = await sb.from("notes").select("*").order("created_at",{ascending:false});
+    if(error) throw error;
+    notes=data||[]; deriveLast(); renderAll();
+  }catch(err){
+    console.error(err);
+    const detail = (err && (err.message||err.error_description||err.msg)) || (typeof err==="string"?err:JSON.stringify(err));
+    const code = err && (err.code||err.status) ? " ("+(err.code||err.status)+")" : "";
+    $("notesArea").innerHTML='<div class="errbox"><h2>Can’t reach your notes</h2><p>The database returned an error. Exact message below — that tells us the fix.</p>'+
+      '<p style="margin-top:14px;font-family:var(--ui);font-size:13px;color:var(--madder);background:var(--paper-2);border:1px solid var(--line-strong);border-radius:6px;padding:10px 12px;word-break:break-word;">'+esc(detail)+esc(code)+'</p>'+
+      '<button class="retry" id="retryBtn">Try again</button></div>';
+    const r=$("retryBtn"); if(r) r.onclick=boot;
+  }
+}
+boot();
+</script>
+</body>
+</html>
